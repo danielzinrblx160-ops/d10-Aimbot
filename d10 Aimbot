@@ -1,0 +1,159 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "d10 Hub | Ultra Fast",
+   Icon = 0,
+   LoadingTitle = "Otimizando Velocidade...",
+   LoadingSubtitle = "by d10",
+   Theme = "Default",
+   ConfigurationSaving = { Enabled = true, FolderName = "d10_Configs", FileName = "d10 Hub" },
+   KeySystem = false,
+})
+
+-- Variáveis de Serviço
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Configurações
+local AimbotEnabled = false
+local WallCheck = true
+local XRayEnabled = false
+local TeamCheck = false -- Ative se o jogo tiver times
+local FOVRadius = 150
+
+-- Desenho do FOV (Círculo)
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 1
+FOVCircle.Color = Color3.fromRGB(255, 0, 0) -- Vermelho para agressivo
+FOVCircle.Transparency = 1
+FOVCircle.Filled = false
+FOVCircle.Visible = false
+
+-- Wall Check Otimizado
+local function isVisible(targetPart)
+    local origin = Camera.CFrame.Position
+    local direction = targetPart.Position - origin
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, targetPart.Parent}
+    
+    local result = workspace:Raycast(origin, direction, rayParams)
+    return result == nil
+end
+
+-- Função para achar alvo (Prioridade Máxima)
+local function getClosestPlayer()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            -- Verifica Time (Opcional)
+            if TeamCheck and player.Team == LocalPlayer.Team then continue end
+
+            if player.Character and player.Character:FindFirstChild("Head") then
+                local head = player.Character.Head
+                local humanoid = player.Character:FindFirstChild("Humanoid")
+                
+                if humanoid and humanoid.Health > 0 then
+                    local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+                    
+                    if onScreen then
+                        local mag = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                        if mag <= FOVRadius then
+                            if not WallCheck or isVisible(head) then
+                                if mag < shortestDistance then
+                                    closestPlayer = player
+                                    shortestDistance = mag
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- Loop Principal (RenderStepped é o mais rápido que existe)
+RunService.RenderStepped:Connect(function()
+    FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    FOVCircle.Radius = FOVRadius
+    FOVCircle.Visible = AimbotEnabled
+
+    if AimbotEnabled then
+        local target = getClosestPlayer()
+        if target and target.Character and target.Character:FindFirstChild("Head") then
+            -- MOVIMENTO INSTANTÂNEO:
+            -- Removemos qualquer interpolação (lerp) para a mira "grudar" na hora
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, target.Character.Head.Position)
+        end
+    end
+end)
+
+-- Função X-Ray (ESP Highlight)
+RunService.Heartbeat:Connect(function()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local highlight = player.Character:FindFirstChild("d10_ESP")
+            if XRayEnabled then
+                if not highlight then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "d10_ESP"
+                    highlight.Parent = player.Character
+                end
+                highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                highlight.FillTransparency = 0.6
+            else
+                if highlight then highlight:Destroy() end
+            end
+        end
+    end
+end)
+
+--- INTERFACE ---
+local MainTab = Window:CreateTab("Combate", 4483362458)
+
+MainTab:CreateToggle({
+   Name = "Ativar Aimbot (Instantâneo)",
+   CurrentValue = false,
+   Flag = "aim_fast",
+   Callback = function(Value) AimbotEnabled = Value end,
+})
+
+MainTab:CreateToggle({
+   Name = "Wall Check",
+   CurrentValue = true,
+   Flag = "wall_fast",
+   Callback = function(Value) WallCheck = Value end,
+})
+
+MainTab:CreateToggle({
+   Name = "Team Check (Não mira em amigos)",
+   CurrentValue = false,
+   Flag = "team_check",
+   Callback = function(Value) TeamCheck = Value end,
+})
+
+MainTab:CreateSlider({
+   Name = "Raio de Alvo (FOV)",
+   Range = {30, 800},
+   Increment = 10,
+   CurrentValue = 150,
+   Flag = "fov_fast",
+   Callback = function(Value) FOVRadius = Value end,
+})
+
+local VisualTab = Window:CreateTab("Visuais", 4483362458)
+
+VisualTab:CreateToggle({
+   Name = "X-Ray (Linha Branca)",
+   CurrentValue = false,
+   Flag = "xray_fast",
+   Callback = function(Value) XRayEnabled = Value end,
+})
+# d10-Aimbot
